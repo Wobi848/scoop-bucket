@@ -1,0 +1,39 @@
+name: Install
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bucket/**'
+      - '.github/workflows/install.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Install Scoop
+        run: |
+          Invoke-RestMethod get.scoop.sh -OutFile install.ps1
+          ./install.ps1 -RunAsAdmin
+          "$HOME\scoop\shims" >> $env:GITHUB_PATH
+      - name: Install BACnetIO as the README says
+        run: |
+          scoop bucket add wobi848 https://github.com/Wobi848/scoop-bucket
+          scoop install wobi848/bacnetio
+      # scoop does not always fail with an exit code, so the installed program is asked itself
+      - name: Installed version is the manifest's
+        run: |
+          $expected = (Get-Content "$HOME\scoop\buckets\wobi848\bucket\bacnetio.json" | ConvertFrom-Json).version
+          $actual = (bacnetio --version | Out-String).Trim()
+          "$actual (manifest: $expected)"
+          if ($actual -ne "bacnetio $expected") { exit 1 }
+      - name: Uninstall
+        run: |
+          scoop uninstall bacnetio
+          if (Test-Path "$HOME\scoop\apps\bacnetio") { exit 1 }
